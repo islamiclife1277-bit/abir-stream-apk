@@ -25,7 +25,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val TARGET_URL = "https://abir-stream.vercel.app/"
+        private const val TARGET_URL = "https://abir-stream.vercel.app"
         private const val ALLOWED_DOMAIN = "vercel.app"
     }
 
@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
             domStorageEnabled = true
             databaseEnabled = true
+            allowContentAccess = true
+            allowFileAccess = true
             useWideViewPort = true
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = false
@@ -71,9 +73,9 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
             setSupportZoom(false)
 
-            // Prevent JavaScript popups and new-window ad tabs.
+            // Allow JS window creation silently so 2Embed anti-adblock doesn't block playback
             setSupportMultipleWindows(true)
-            javaScriptCanOpenWindowsAutomatically = false
+            javaScriptCanOpenWindowsAutomatically = true
         }
 
         CookieManager.getInstance().apply {
@@ -87,8 +89,6 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val uri = request?.url ?: return true
-                // Return false to load allowed vercel.app URLs inside WebView;
-                // return true to block all external popups, ad redirects, and foreign schemes.
                 return !isAllowedUrl(uri)
             }
         }
@@ -100,16 +100,22 @@ class MainActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                // Block all target="_blank" and window.open popup ads.
-                return false
+                // Trick 2Embed into thinking the popup opened, then silently discard it
+                val dummyWebView = WebView(this@MainActivity)
+                dummyWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
+                        dummyWebView.destroy()
+                        return true
+                    }
+                }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                transport?.webView = dummyWebView
+                resultMsg?.sendToTarget()
+                return true
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                if (view == null) {
-                    callback?.onCustomViewHidden()
-                    return
-                }
-                if (customView != null) {
+                if (view == null || customView != null) {
                     callback?.onCustomViewHidden()
                     return
                 }
