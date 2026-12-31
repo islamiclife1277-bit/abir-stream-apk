@@ -1,0 +1,6 @@
+{
+  "name": "CineStream APK Studio",
+  "description": "Ready-to-compile native Android Studio (Kotlin) WebView APK project generator and workbench for CineStream (https://abir-stream.vercel.app/) with GitHub Actions cloud APK builds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
