@@ -21,12 +21,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
+        // এখানে আপনার আসল Vercel লিংকটি বসান (যেমন: https://abir-stream.vercel.app)
         private const val TARGET_URL = "https://abir-stream.vercel.app"
-        private const val ALLOWED_DOMAIN = "vercel.app"
     }
 
     private lateinit var webView: WebView
@@ -59,7 +61,7 @@ class MainActivity : AppCompatActivity() {
 
         with(webView.settings) {
             javaScriptEnabled = true
-            userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+            userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
             domStorageEnabled = true
             databaseEnabled = true
             allowContentAccess = true
@@ -67,15 +69,19 @@ class MainActivity : AppCompatActivity() {
             useWideViewPort = true
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
             builtInZoomControls = false
             displayZoomControls = false
             setSupportZoom(false)
 
-            // Allow JS window creation silently so 2Embed anti-adblock doesn't block playback
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
+        }
+
+        // Hide the Android App package header (X-Requested-With) so 2Embed treats it like real Chrome
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
         }
 
         CookieManager.getInstance().apply {
@@ -89,7 +95,12 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val uri = request?.url ?: return true
-                return !isAllowedUrl(uri)
+                // Only allow subframes to load inside iframes; block top-level ad redirects away from vercel.app
+                if (request.isForMainFrame) {
+                    val host = uri.host?.lowercase() ?: return true
+                    return !host.contains("vercel.app")
+                }
+                return false
             }
         }
 
@@ -100,7 +111,7 @@ class MainActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                // Trick 2Embed into thinking the popup opened, then silently discard it
+                // Silently absorb pop-up ad tabs so 2Embed plays without showing ads
                 val dummyWebView = WebView(this@MainActivity)
                 dummyWebView.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
@@ -142,15 +153,6 @@ class MainActivity : AppCompatActivity() {
                 exitFullscreenVideo()
             }
         }
-    }
-
-    private fun isAllowedUrl(uri: Uri): Boolean {
-        val scheme = uri.scheme?.lowercase() ?: return false
-        if (scheme != "http" && scheme != "https") {
-            return false
-        }
-        val host = uri.host?.lowercase() ?: return false
-        return host == ALLOWED_DOMAIN || host.endsWith(".$ALLOWED_DOMAIN")
     }
 
     private fun exitFullscreenVideo() {
